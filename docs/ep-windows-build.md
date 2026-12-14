@@ -2,12 +2,12 @@
 
 These commands record the Windows build correction in Git. They do **not**
 install Codex, change PATH, create tags, push to GitHub, or publish a Release.
-There is no new CI workflow in this change. Keep the existing Linux entrypoint
-`scripts/release-ep.sh`; do not apply Windows CRLF conversion to Linux builds.
+The [normal release workflow](ep-release-workflow.md) builds both platforms in
+GitHub Actions. Do not apply Windows CRLF conversion to Linux builds.
 
 ## Why the isolated checkout matters
 
-The Windows release build is anchored to the official `rust-v0.171.0` baseline. SQLx hashes the exact embedded migration bytes. The earlier published EP.7 Windows binary was compiled from LF SQL; that incompatibility is a build-input issue, not evidence of database corruption or a fork-specific schema change.
+The Windows release build is anchored to the official `rust-v0.177.4` baseline. SQLx hashes the exact embedded migration bytes. The earlier published EP.7 Windows binary was compiled from LF SQL; that incompatibility is a build-input issue, not evidence of database corruption or a fork-specific schema change.
 
 `scripts/ep_windows_release.py` explicitly sets `core.autocrlf=true` **only in a
 new isolated checkout**, before checking out the selected commit. It checks the
@@ -21,9 +21,10 @@ this Git setting.
 
 The published EP.7 Release has **not** been replaced. A corrected local EP.7
 build still reports EP.7; it must not be relabeled as EP.8. A future release
-requires its own version commit, rebuild, tests, and tag. Profiles initialized
-by older LF Windows builds remain incompatible with the CRLF build; this tool
-does not silently repair or convert them.
+requires its own version commit, rebuild, tests, and tag. The new upstream
+runtime accepts LF and CRLF checksums for otherwise identical SQL. It still
+rejects unrelated mismatches. This does not change the Windows build inputs;
+this tool never repairs or converts existing user profiles.
 
 ## Prerequisites
 
@@ -38,7 +39,7 @@ does not silently repair or convert them.
   fetches/hash-verifies ripgrep from its pinned manifest, or accepts an explicit
   Windows `--rg-bin` for a prepared/offline helper.
 - A clean, committed source tree and the official baseline ref locally
-  available. The default baseline is `rust-v0.171.0`; review and explicitly update it when merging a different upstream release.
+  available. The default baseline is `rust-v0.177.4`; review and explicitly update it when merging a different upstream release.
 
 No personal cache paths, credentials, database backups, or compiled binaries
 belong in Git. `.build-tools/` and `dist/` stay ignored. The script does not
@@ -81,11 +82,11 @@ This is intentional; it is not an instruction to change your editing checkout.
 python scripts/ep_windows_release.py verify `
   --build-state D:\Builds\ep-windows-001\build-state.json `
   --output-dir D:\Builds\ep-verification-001 `
-  --reference-exe D:\ReferenceBinaries\official-codex-0.171.0.exe
+  --reference-exe D:\ReferenceBinaries\official-codex-0.177.4.exe
 ```
 
 Supply an independently verified **official Windows binary for the same base
-version**. The script checks that it reports `codex-cli 0.171.0` and records its SHA-256; it
+version**. The script checks that it reports `codex-cli 0.177.4` and records its SHA-256; it
 does not download or authenticate the reference binary on your behalf.
 `--reference-exe` is optional for a fresh-database smoke check, but a fresh-only
 result is **not** the cross-compatibility acceptance required for a release.
@@ -100,9 +101,10 @@ With the reference binary, it tests both new-build-open-reference and
 reference-open-new using copies of these newly generated fixtures, preserving
 all six migration metadata fields. It never reads an existing user profile.
 
-Optionally pass `--legacy-exe D:\ReferenceBinaries\old-lf-ep7.exe` to generate
-a separate legacy fixture and verify that its incompatible checksum is still
-rejected without rewriting migration metadata. The lazy thread-history family
+Optionally pass `--legacy-exe D:\ReferenceBinaries\codex-lf.exe` to generate a
+separate fixture with the same migration versions but LF inputs. The verifier
+compares its checksums with the LF source, requires a real line-ending difference,
+and checks that the new build opens the fixture without rewriting its metadata. The lazy thread-history family
 is covered by the source-byte guard; ordinary fresh app-server startup does not
 initialize that database. Results go to `verification.json`; failed checks are
 recorded as failed, not reported as successful.

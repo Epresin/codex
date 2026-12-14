@@ -91,6 +91,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m unittest discover -s scripts -p 'test_ep_release_version.py' -v
+          python3 -m unittest discover -s scripts -p 'test_ep_windows_release.py' -v
           python3 -m unittest discover -s scripts/install -p 'test_install_*.py' -v
 
   build-linux:
@@ -233,7 +234,7 @@ jobs:
     name: Build Windows (x86_64-pc-windows-msvc)
     needs: validate
     runs-on: windows-latest
-    timeout-minutes: 120
+    timeout-minutes: 150
     env:
       TARGET: x86_64-pc-windows-msvc
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"

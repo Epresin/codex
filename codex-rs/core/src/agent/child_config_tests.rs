@@ -9,7 +9,7 @@ fn model_preset(slug: &str) -> ModelPreset {
 }
 
 fn available_models() -> Vec<ModelPreset> {
-    let mut models = (0..7)
+    let mut models = (0..17)
         .map(|index| model_preset(&format!("model-{index}")))
         .collect::<Vec<_>>();
     let mut hidden = model_preset("hidden-model");
@@ -23,15 +23,20 @@ fn available_models() -> Vec<ModelPreset> {
 
 #[test_case::test_case(MultiAgentVersion::V1; "v1")]
 #[test_case::test_case(MultiAgentVersion::V2; "v2")]
+#[test_case::test_case(MultiAgentVersion::V3; "v3")]
 fn subagent_model_catalog_unknown_model_lists_all_visible_supported_candidates(
     version: MultiAgentVersion,
 ) {
     let error = find_spawn_agent_model_name(&available_models(), "unknown-model", version)
         .expect_err("unknown model must be rejected");
-    let expected_candidates = if version == MultiAgentVersion::V2 {
-        "model-0, model-1, model-2, model-3, model-4, model-5, model-6"
+    let candidates = (0..17)
+        .map(|index| format!("model-{index}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let expected_candidates = if version.uses_v2_runtime() {
+        candidates
     } else {
-        "disabled-model, model-0, model-1, model-2, model-3, model-4, model-5, model-6"
+        format!("disabled-model, {candidates}")
     };
     assert_eq!(
         error,
@@ -43,10 +48,13 @@ fn subagent_model_catalog_unknown_model_lists_all_visible_supported_candidates(
 
 #[test_case::test_case(MultiAgentVersion::V1; "v1")]
 #[test_case::test_case(MultiAgentVersion::V2; "v2")]
-fn subagent_model_catalog_resolves_model_beyond_fifth_visible_choice(version: MultiAgentVersion) {
+#[test_case::test_case(MultiAgentVersion::V3; "v3")]
+fn subagent_model_catalog_resolves_model_beyond_sixteenth_visible_choice(
+    version: MultiAgentVersion,
+) {
     assert_eq!(
-        find_spawn_agent_model_name(&available_models(), "model-5", version),
-        Ok("model-5".to_string())
+        find_spawn_agent_model_name(&available_models(), "model-16", version),
+        Ok("model-16".to_string())
     );
 }
 

@@ -17,10 +17,11 @@ fn model_preset(slug: &str) -> ModelPreset {
 
 #[test_case::test_case(MultiAgentVersion::V1; "v1")]
 #[test_case::test_case(MultiAgentVersion::V2; "v2")]
+#[test_case::test_case(MultiAgentVersion::V3; "v3")]
 fn model_catalog_lists_all_visible_supported_models(version: MultiAgentVersion) {
-    let mut models = (0..7)
+    let mut models = (0..17)
         .rev()
-        .map(|index| model_preset(&format!("model-{index}")))
+        .map(|index| model_preset(&format!("model-{index:02}")))
         .collect::<Vec<_>>();
     let mut hidden = model_preset("hidden-model");
     hidden.show_in_picker = false;
@@ -33,11 +34,11 @@ fn model_catalog_lists_all_visible_supported_models(version: MultiAgentVersion) 
         .render()
         .expect_text();
     let mut expected = "<model_catalog>\n".to_string();
-    if version != MultiAgentVersion::V2 {
+    if !version.uses_v2_runtime() {
         expected.push_str("- `disabled-model`: Short description\n");
     }
-    for index in 0..7 {
-        expected.push_str(&format!("- `model-{index}`: Short description\n"));
+    for index in 0..17 {
+        expected.push_str(&format!("- `model-{index:02}`: Short description\n"));
     }
     expected.push_str("</model_catalog>");
     assert_eq!(text, expected);
@@ -91,8 +92,8 @@ fn model_catalog_keeps_all_ids_and_capabilities_beyond_old_byte_budget() {
 }
 
 #[test]
-fn model_catalog_refresh_tracks_choices_beyond_fifth() {
-    let mut models = (0..7)
+fn model_catalog_refresh_tracks_choices_beyond_sixteenth() {
+    let mut models = (0..17)
         .map(|index| model_preset(&format!("model-{index}")))
         .collect::<Vec<_>>();
     let original = ModelCatalogState::new(&models, MultiAgentVersion::V2);
@@ -105,7 +106,7 @@ fn model_catalog_refresh_tracks_choices_beyond_fifth() {
             .is_empty()
     );
 
-    models[6].description = "Updated seventh choice".to_string();
+    models[16].description = "Updated seventeenth choice".to_string();
     let updated = ModelCatalogState::new(&models, MultiAgentVersion::V2);
     let (new_snapshot, updates) = updated.render_diff(PreviousSectionState::Known(&snapshot));
     assert_ne!(new_snapshot, Some(snapshot));

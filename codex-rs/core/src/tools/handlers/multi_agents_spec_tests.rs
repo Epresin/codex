@@ -13,6 +13,7 @@ fn spawn_agent_tool_v2_requires_task_name() {
             expose_agent_type: true,
             hide_agent_type_model_reasoning: false,
             expose_spawn_agent_model_overrides: true,
+            expose_service_tier: true,
             usage_hint_text: None,
             ..Default::default()
         },
@@ -63,7 +64,7 @@ fn spawn_agent_tool_v2_requires_task_name() {
             .and_then(|schema| schema.description.as_deref()),
         Some("Reasoning effort override for the new agent. Omit to inherit the parent effort.")
     );
-    assert!(!properties.contains_key("service_tier"));
+    assert!(properties.contains_key("service_tier"));
     assert_eq!(
         parameters.required.as_deref(),
         Some(["task_name".to_string(), "message".to_string()].as_slice())
@@ -119,6 +120,7 @@ fn spawn_agent_tool_v1_keeps_legacy_fork_context_field() {
         expose_agent_type: true,
         hide_agent_type_model_reasoning: false,
         expose_spawn_agent_model_overrides: true,
+        expose_service_tier: true,
         usage_hint_text: None,
         ..Default::default()
     });
@@ -161,7 +163,7 @@ fn spawn_agent_tool_v1_keeps_legacy_fork_context_field() {
             .and_then(|schema| schema.description.as_deref()),
         Some(SPAWN_AGENT_MODEL_OVERRIDE_DESCRIPTION)
     );
-    assert!(!properties.contains_key("service_tier"));
+    assert!(properties.contains_key("service_tier"));
 }
 
 #[test_case::test_case(false; "inline_catalog")]
@@ -175,6 +177,7 @@ fn spawn_agent_tool_keeps_model_controls_when_spawn_metadata_is_hidden(
             expose_agent_type: false,
             hide_agent_type_model_reasoning: true,
             expose_spawn_agent_model_overrides: true,
+            expose_service_tier: true,
             model_catalog_in_context,
             usage_hint_text: None,
             ..Default::default()
@@ -198,9 +201,35 @@ fn spawn_agent_tool_keeps_model_controls_when_spawn_metadata_is_hidden(
     assert!(!properties.contains_key("agent_type"));
     assert!(properties.contains_key("model"));
     assert!(properties.contains_key("reasoning_effort"));
-    assert!(!properties.contains_key("service_tier"));
+    assert!(properties.contains_key("service_tier"));
     assert!(!description.contains(SPAWN_AGENT_INHERITED_MODEL_GUIDANCE));
     assert!(description.contains(SPAWN_AGENT_MODEL_SELECTION_GUIDANCE_V2));
+}
+
+#[test_case::test_case(false; "lookup_unavailable")]
+#[test_case::test_case(true; "lookup_available")]
+fn spawn_agent_guides_model_selection_when_inline_catalog_is_hidden(lookup_available: bool) {
+    let ToolSpec::Function(tool) = create_spawn_agent_tool_v2(
+        SpawnAgentToolOptions {
+            expose_spawn_agent_model_overrides: true,
+            model_catalog_in_context: true,
+            hide_model_catalog_in_context: true,
+            model_catalog_lookup: lookup_available,
+            ..Default::default()
+        },
+        /*description_override*/ None,
+    ) else {
+        panic!("spawn_agent should be a function tool");
+    };
+    assert_eq!(
+        tool.description.contains(SPAWN_AGENT_MODEL_LOOKUP_GUIDANCE),
+        lookup_available,
+    );
+    assert!(
+        !tool
+            .description
+            .contains(SPAWN_AGENT_MODEL_CATALOG_GUIDANCE)
+    );
 }
 
 #[test]
@@ -211,6 +240,7 @@ fn spawn_agent_tool_hides_model_controls_without_override_exposure() {
             expose_agent_type: false,
             hide_agent_type_model_reasoning: true,
             expose_spawn_agent_model_overrides: false,
+            expose_service_tier: true,
             usage_hint_text: None,
             ..Default::default()
         },
@@ -416,10 +446,11 @@ fn list_agents_tool_status_schema_includes_interrupted() {
 
 #[test_case::test_case(MultiAgentVersion::V1; "v1")]
 #[test_case::test_case(MultiAgentVersion::V2; "v2")]
+#[test_case::test_case(MultiAgentVersion::V3; "v3")]
 fn subagent_model_catalog_tool_description_lists_all_visible_supported_models(
     version: MultiAgentVersion,
 ) {
-    let mut models = (0..7)
+    let mut models = (0..17)
         .map(|index| {
             let mut model = ModelPreset::from(model_info_from_slug(&format!("model-{index}")));
             model.show_in_picker = true;
@@ -441,7 +472,7 @@ fn subagent_model_catalog_tool_description_lists_all_visible_supported_models(
         expose_spawn_agent_model_overrides: true,
         ..Default::default()
     };
-    let description = if version == MultiAgentVersion::V2 {
+    let description = if version.uses_v2_runtime() {
         let ToolSpec::Function(tool) =
             create_spawn_agent_tool_v2(options, /*description_override*/ None)
         else {
@@ -458,12 +489,12 @@ fn subagent_model_catalog_tool_description_lists_all_visible_supported_models(
         tool.description.clone()
     };
 
-    for index in 0..7 {
+    for index in 0..17 {
         assert!(description.contains(&format!("- `model-{index}`: Description for model {index}")));
     }
     assert!(!description.contains("hidden-model"));
     assert_eq!(
         description.contains("disabled-model"),
-        version != MultiAgentVersion::V2
+        !version.uses_v2_runtime()
     );
 }

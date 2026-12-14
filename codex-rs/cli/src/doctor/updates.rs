@@ -7,6 +7,7 @@
 use std::path::Path;
 #[cfg(target_os = "macos")]
 use std::path::PathBuf;
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
 use std::time::Duration;
 
 use codex_core::config::Config;

@@ -2,6 +2,7 @@
 """Offline regression tests; no Rust compilation, real profiles, or GitHub calls."""
 
 import argparse
+import hashlib
 import io
 import json
 import os
@@ -91,6 +92,19 @@ class InputsTest(unittest.TestCase):
         self.assertEqual(result["upstream_commit"], self.baseline)
         for entry in result["files"]:
             self.assertEqual(len(entry["sha384"]), 96)
+
+    def test_legacy_fixture_must_match_the_same_official_sql_with_lf(self):
+        inputs = ep.check_inputs(self.repo, self.baseline)
+        sql = (self.repo / "codex-rs/state/migrations/0001_initial.sql").read_bytes()
+        lf = hashlib.sha384(sql.replace(b"\r\n", b"\n")).hexdigest().upper()
+        crlf = hashlib.sha384(sql).hexdigest().upper()
+        fresh = {"state_5.sqlite": [(1, crlf, 1)]}
+        legacy = {"state_5.sqlite": [(1, lf, 1)]}
+        self.assertEqual(ep.check_legacy_lf_fixture(legacy, fresh, inputs), 1)
+        for checksum, success in [(crlf, 1), ("F" * 96, 1), (lf, 0)]:
+            invalid = {"state_5.sqlite": [(1, checksum, success)]}
+            with self.assertRaisesRegex(RuntimeError, "Unexpected legacy LF"):
+                ep.check_legacy_lf_fixture(invalid, fresh, inputs)
 
     def test_installer_outputs_keep_git_blob_lf_not_checkout_crlf(self):
         self.assertIn(b"\r\n", (self.repo / "scripts/install/install.sh").read_bytes())
@@ -183,7 +197,7 @@ class InputsTest(unittest.TestCase):
 
 class SafetyTest(unittest.TestCase):
     def test_default_upstream_ref_is_current_release_baseline(self):
-        self.assertEqual(ep.DEFAULT_UPSTREAM_REF, "rust-v0.171.0")
+        self.assertEqual(ep.DEFAULT_UPSTREAM_REF, "rust-v0.177.4")
 
     def test_upstream_version_handles_legacy_ep_and_epr(self):
         for version, expected in [

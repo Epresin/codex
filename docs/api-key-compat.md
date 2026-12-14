@@ -1,8 +1,8 @@
 # API-key and custom-base-URL compatibility
 
 This is an independent fork of the official OpenAI Codex CLI, based on
-`rust-v0.171.0` (`ccf9be8cc458bd6b8336fe84d68d8893f2691a5e`).
-The current EPR source version is `0.171.0-epr.1`.
+`rust-v0.177.4` (`50c90d2e9294930c2a5ee77eb106498f1e2a096e`).
+The current EPR source version is `0.177.4-epr.1`.
 It is not a client for a specific gateway. No gateway server, deployment
 configuration, credentials, or private acceptance sessions are included.
 The upstream Apache-2.0 license and NOTICE are preserved.
@@ -18,10 +18,10 @@ The upstream Apache-2.0 license and NOTICE are preserved.
    Responses requests. With an HTTPS base URL, inference starts over HTTPS
    without WebSocket preconnection or failed WebSocket retries first.
 
-4. On WSL, treat empty terminal paste events as image-paste requests. Read the
-   Windows clipboard through PowerShell as base64 PNG bytes and save the image
-   locally in WSL, without mapping Windows temporary-file paths. Existing image
-   shortcuts and ordinary text paste are preserved.
+4. On WSL, route an empty terminal paste in the focused, editable composer to
+   the upstream asynchronous image reader. Its Windows fallback streams raw PNG
+   bytes from PowerShell with a deadline and cancellation. Text paste and
+   explicit image shortcuts keep their normal behavior.
 5. Identify fork builds with an `-epr.N` version suffix (legacy `-ep.N` remains supported). The revision restarts at 1 when the upstream base changes. All update entrypoints
    use this repository's Release API and the upstream standalone installer.
    Package-manager update actions and OpenAI CDN/npm-archive fallback paths
@@ -57,6 +57,21 @@ Authenticate with the API key issued by that endpoint, using the upstream
 API-key sign-in flow. A ChatGPT login and a custom key header are not required
 for these patches. See the upstream documentation for normal CLI setup,
 credentials storage, and build instructions.
+
+## Upstream 0.177.4 (0.177.4-epr.1)
+
+- Merge the official stable release, including GPT-6.3 Astra catalog entries,
+  custom HTTPS gateway discovery and on-demand subagent model lookup. Keep
+  EP's native `openai` URL handling, API-key image tools and HTTP/SSE default.
+- Use `list_agent_models` when the inline catalog is hidden. List every eligible
+  model in lookup results, inline listings and suggestions. Keep V2 as the EP
+  default, honor a model's V3 selection, and allow explicit V1 or agent opt-out.
+- Keep direct Max/Ultra choices, saved and session-only settings, the compact
+  `context-window` item and speed-tier display alongside upstream status lines.
+- Reuse the upstream WSL clipboard worker for empty bracketed paste and the
+  shared frame cell-size calculation for Windows Terminal's 10x20 Sixel grid.
+- Preserve upstream SQLite migrations and validation, including acceptance of
+  LF/CRLF variants of the same SQL. Windows builds still use a CRLF checkout.
 
 ## Upstream 0.171.0 (0.171.0-epr.1)
 
@@ -243,11 +258,10 @@ selection, but Desktop must actually be using the EP binary.
 
 ## Build note
 
-This baseline pins Rust 1.95.0. A separate build-only commit aligns the local
-workspace package versions in `codex-rs/Cargo.lock` with the release manifests
-(including the EP suffix).
-It does not upgrade external dependencies. Recheck whether a newer upstream
-release needs this correction; do not carry it forward automatically.
+This baseline pins Rust 1.99.1 in `codex-rs/rust-toolchain.toml`. The local
+packages inheriting the workspace version in `codex-rs/Cargo.lock` match the
+release manifest, including the EP suffix. External dependencies are unchanged
+from the official tag.
 
 ## Verification
 
@@ -352,8 +366,8 @@ entrypoints. This does not change the already-published EP.2 binaries. No binary
 
 ## Version identity and update checks
 
-`codex --version` and the TUI header report `0.164.0-epr.2`.
-The corresponding version tag is `rust-v0.164.0-epr.2`; earlier
+`codex --version` and the TUI header report `0.177.4-epr.1`.
+The corresponding version tag is `rust-v0.177.4-epr.1`; earlier
 `api-key-compat-v...` tags remain unchanged.
 
 The startup prompt, `codex update`, update diagnostics, and the background

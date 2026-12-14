@@ -20,7 +20,7 @@ import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_UPSTREAM_REF = "rust-v0.171.0"
+DEFAULT_UPSTREAM_REF = "rust-v0.177.4"
 TARGET = "x86_64-pc-windows-msvc"
 FAMILIES = {
     "state_5.sqlite": "migrations",
@@ -121,7 +121,8 @@ def check_inputs(repo, upstream_ref):
         )
         for name in tracked:
             blob = git(repo, "show", f"HEAD:{name}")
-            expected = blob.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+            lf = blob.replace(b"\r\n", b"\n")
+            expected = lf.replace(b"\n", b"\r\n")
             data = (repo / name).read_bytes()
             require(
                 data == expected,
@@ -132,6 +133,7 @@ def check_inputs(repo, upstream_ref):
                     "file": name,
                     "bytes": len(data),
                     "sha384": hashlib.sha384(data).hexdigest(),
+                    "lf_sha384": hashlib.sha384(lf).hexdigest(),
                 }
             )
     return {
@@ -444,6 +446,31 @@ def probe(binary, home, copy_from=None):
     }
 
 
+def check_legacy_lf_fixture(metadata, fresh_metadata, inputs):
+    """Only a real LF/CRLF difference is a valid line-ending compatibility test."""
+    require(metadata.keys() == fresh_metadata.keys(), "Legacy database families differ")
+    lf_checksums = {}
+    for entry in inputs["files"]:
+        path = Path(entry["file"])
+        version = int(path.name.split("_", 1)[0])
+        lf_checksums[path.parent.name, version] = entry["lf_sha384"]
+    differences = 0
+    for name, rows in metadata.items():
+        current = {row[0]: row[1] for row in fresh_metadata[name]}
+        require(
+            {row[0] for row in rows} == current.keys(),
+            "Legacy test fixture has different migration versions",
+        )
+        for version, checksum, success, *_ in rows:
+            require(
+                success == 1 and checksum.lower() == lf_checksums[FAMILIES[name], version],
+                f"Unexpected legacy LF migration: {name}/{version}",
+            )
+            differences += checksum.lower() != current[version].lower()
+    require(differences > 0, "Legacy fixture has no line-ending differences")
+    return differences
+
+
 def verify(args):
     require(os.name == "nt", "Run executable verification on Windows")
     state, inputs = checked_build(args.build_state, args.upstream_ref)
@@ -539,30 +566,16 @@ def verify(args):
                 legacy["initialized"] and legacy["metadata"],
                 "Legacy initialization failed",
             )
-            require(
-                legacy["metadata"].keys() == fresh["metadata"].keys(),
-                "Legacy test fixture has different database families",
+            differences = check_legacy_lf_fixture(
+                legacy["metadata"], fresh["metadata"], inputs
             )
-            mismatches = 0
-            for name, rows in legacy["metadata"].items():
-                current = {row[0]: row[1] for row in fresh["metadata"][name]}
-                require(
-                    {row[0] for row in rows} == current.keys(),
-                    "Legacy test fixture has different migration versions",
-                )
-                mismatches += sum(
-                    checksum != current[version] for version, checksum, *_ in rows
-                )
+            opened = probe(binary, output / "opens-legacy", output / "legacy-fresh")
             require(
-                mismatches > 0, "Legacy fixture has no incompatible migration checksums"
+                opened["initialized"] and not opened["state_initialization_error"],
+                "New build cannot open matching LF migrations",
             )
-            rejected = probe(binary, output / "rejects-legacy", output / "legacy-fresh")
-            require(
-                not rejected["initialized"] and rejected["state_initialization_error"],
-                "Expected strict legacy checksum rejection",
-            )
-            report["checks"]["legacy_mismatch_rejected_without_rewrites"] = True
-            report["checks"]["legacy_mismatched_checksums"] = mismatches
+            report["checks"]["legacy_lf_opened_without_rewrites"] = True
+            report["checks"]["legacy_line_ending_differences"] = differences
         report["status"] = "passed"
     except Exception as error:
         report.update(status="failed", error=str(error))
@@ -737,7 +750,7 @@ def main():
     verify_parser.add_argument(
         "--legacy-exe",
         type=Path,
-        help="Optional old LF build for a negative compatibility test",
+        help="Optional LF build with the same migrations for a compatibility test",
     )
     package_parser = commands.add_parser(
         "package", help="Package a verified build using the upstream Python builder"
